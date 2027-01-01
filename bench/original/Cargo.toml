@@ -1,0 +1,15 @@
+[package]
+name = "bench_futures_original"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

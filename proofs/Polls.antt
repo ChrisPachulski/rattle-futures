@@ -1,0 +1,218 @@
+-- What a poll of a stream shows.
+from RattleGenerated.Prelude use ThisTarget
+
+mod Polls ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattle_futures.crate.needs use
+    stream-impl-Stream-for-Buffered-S-poll_next-loop-index-init-goal, stream-impl-Stream-for-Buffered-S-poll_next-loop-index-preserved-goal,
+    stream-impl-Stream-for-Buffered-S-poll_next-loop-ready-init-goal, stream-impl-Stream-for-Buffered-S-poll_next-loop-ready-preserved-goal,
+    stream-impl-Stream-for-Buffered-S-poll_next-loop-this-init-goal, stream-impl-Stream-for-Buffered-S-poll_next-loop-this-preserved-goal,
+    stream-impl-Stream-for-Buffered-S-poll_next-returns-goal, stream-impl-Stream-for-Buffered-S-poll_next-returns-then-is_done-goal,
+    stream-impl-Future-for-Collect-S-C-poll-loop-this-preserved-goal, stream-impl-Future-for-Collect-S-C-poll-returns-in-None-goal,
+    stream-impl-Future-for-Collect-S-C-poll-returns-in-Pending-goal, stream-impl-Future-for-Next-S-poll-returns-goal
+from Prim.Native.Nat use zero
+from Rattle.rattle_futures.crate.proofs.Steps use each_long, each_none, goes_none, slot_on
+from Rattle.rattle_futures.crate.proofs.Streams use added, drawn_none, drew, drew_end, drew_nothing, headed, next_on, not_yet, over
+from Rattle.rattle_futures.specs use Collects, Drawn, Each, Goes, Through, Yields
+from Rattle.rattle_futures.types use Done, stream-Collect
+from Rattle.std.contracts use collections-vec_deque-VecDeque-read-Hidden
+from RattleGenerated.Prelude use None, Option, Pending, Poll, Ready, Some, ◌≡◌
+from RattleOwnership.References use MutValue
+from native.List use get_elem?, lengths
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+-- ---- `next`
+
+pub stream-impl-Future-for-Next-S-poll-returns {𝓁} : stream-impl-Future-for-Next-S-poll-returns-goal {𝓁}
+stream-impl-Future-for-Next-S-poll-returns generics known =
+    let one = λ (old new : MutValue generics.S.Value) (result : Poll (Option generics.S-Item.Value)).
+        Through generics.S-Stream.gives old.old new.old old.new new.new result in
+    let step : one known.args.self.old.stream known.args.self.new.stream known.poll_next.result =
+        (grind only (known.poll_next.ensures.value, known.new.ensures, known.end-value, known.end-self),
+          record { lower = grind only (known.end-value, known.end-self) }) in
+    record {
+      advances = λ start before.
+          next_on one start.stream known.args.self.old.stream known.args.self.new.stream known.poll_next.result before step;
+      can_finish = λ output is. (known.args.self.old,
+          next_on one known.args.self.old.stream known.args.self.old.stream known.args.self.new.stream known.poll_next.result
+            (zero, record { lower = refl }) step);
+      waits = λ _ _. refl;
+    }
+
+-- ---- `collect`
+
+pub stream-impl-Future-for-Collect-S-C-poll-loop-this-preserved {𝓁} : stream-impl-Future-for-Collect-S-C-poll-loop-this-preserved-goal {𝓁}
+stream-impl-Future-for-Collect-S-C-poll-loop-this-preserved generics known =
+    λ start before.
+      added generics.S-Stream.gives generics.C-Extend.extend_one_gives start known.loop-this.this-stream known.borrow-as_mut.new
+        known.loop-this.this-all known.borrow-add.new known.in-Some.field-0 (known.loop-this.invariant start before)
+        (grind only (known.poll_next.ensures.value, known.as_mut.ensures.value, known.in-Ready.is, known.in-Some.is))
+        known.add.ensures.value
+
+pub stream-impl-Future-for-Collect-S-C-poll-returns-in-Pending {𝓁} : stream-impl-Future-for-Collect-S-C-poll-returns-in-Pending-goal {𝓁}
+stream-impl-Future-for-Collect-S-C-poll-returns-in-Pending generics known =
+    record {
+      advances = λ start before.
+          let now = not_yet generics.S-Stream.gives generics.C-Extend.extend_one_gives (start.stream, start.all)
+              known.loop-this.this-stream known.borrow-as_mut.new known.loop-this.this-all (known.loop-this.invariant _ before)
+              (grind only (known.poll_next.ensures.value, known.as_mut.ensures.value, known.in-Pending.is)) in
+          subst
+            (λ now. Collects generics.S-Stream.gives generics.C-Extend.extend_one_gives (start.stream, start.all) (now.stream, now.all)
+              Pending)
+            (sym (known.end-self ∙ known.end-this)) now;
+      can_finish = λ _ is. absurd (grind only is);
+      waits = λ _ _. refl;
+    }
+
+pub stream-impl-Future-for-Collect-S-C-poll-returns-in-None {𝓁} : stream-impl-Future-for-Collect-S-C-poll-returns-in-None-goal {𝓁}
+stream-impl-Future-for-Collect-S-C-poll-returns-in-None generics known =
+    let gives = λ (start : stream-Collect generics.S.Value generics.C.Value)
+        (before : Collects generics.S-Stream.gives generics.C-Extend.extend_one_gives (start.stream, start.all)
+          (known.args.self.old.stream, known.args.self.old.all) Pending).
+        over generics.S-Stream.gives generics.C-Extend.extend_one_gives (start.stream, start.all) known.loop-this.this-stream
+          (known.args.self.new.stream, known.args.self.new.all) known.take.result
+          (subst
+            (λ all. Collects generics.S-Stream.gives generics.C-Extend.extend_one_gives (start.stream, start.all)
+              (known.loop-this.this-stream, all) Pending)
+            (sym known.take.ensures.taken) (known.loop-this.invariant _ before))
+          (grind only (known.poll_next.ensures.value, known.as_mut.ensures.value, known.in-Ready.is, known.in-None.is, known.end-this,
+            known.end-self)) in
+    record {
+      advances = gives;
+      can_finish = λ _ _. (known.args.self.old, gives known.args.self.old (zero, record { lower = refl }));
+      waits = λ _ _. refl;
+    }
+
+-- ---- `buffered`
+
+pub stream-impl-Stream-for-Buffered-S-poll_next-loop-ready-init {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → stream-impl-Stream-for-Buffered-S-poll_next-loop-ready-init-goal {𝓁}
+stream-impl-Stream-for-Buffered-S-poll_next-loop-ready-init generics known =
+    each_none (Goes generics.S-Item-Future.reaches) (goes_none generics.S-Item-Future.reaches) known.args.self.old.slots
+
+pub stream-impl-Stream-for-Buffered-S-poll_next-loop-index-init {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → stream-impl-Stream-for-Buffered-S-poll_next-loop-index-init-goal {𝓁}
+stream-impl-Stream-for-Buffered-S-poll_next-loop-index-init generics known =
+    each_none (Goes generics.S-Item-Future.reaches) (goes_none generics.S-Item-Future.reaches) known.args.self.old.slots
+
+pub stream-impl-Stream-for-Buffered-S-poll_next-loop-ready-preserved {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → stream-impl-Stream-for-Buffered-S-poll_next-loop-ready-preserved-goal {𝓁}
+stream-impl-Stream-for-Buffered-S-poll_next-loop-ready-preserved generics known =
+    elim known.if-key-first.branch [
+      | inl way ↦ slot_on generics.S-Item-Future.reaches _ _ known.loop-ready.this-slots way.borrow-index_mut.new _ _ _ _
+          known.loop-ready.invariant refl way.index_mut-slots.ensures.value.0 way.poll.ensures.value
+          way.index_mut-slots.ensures.value.1 way.this-slots-is
+      | inr way ↦ subst (Each (Goes generics.S-Item-Future.reaches) known.args.self.old.slots) (sym way.this-slots-is)
+          known.loop-ready.invariant
+    ]
+
+pub stream-impl-Stream-for-Buffered-S-poll_next-loop-index-preserved {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → stream-impl-Stream-for-Buffered-S-poll_next-loop-index-preserved-goal {𝓁}
+stream-impl-Stream-for-Buffered-S-poll_next-loop-index-preserved generics known =
+    let lent = known.index_mut-slots-in-None.ensures.value in
+    slot_on generics.S-Item-Future.reaches _ _ known.loop-index.this-slots known.borrow-index_mut-in-None.new _ _ _ _
+      known.loop-index.invariant refl lent.0 known.poll-in-None.ensures.value lent.1 refl
+
+pub stream-impl-Stream-for-Buffered-S-poll_next-loop-this-init {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → stream-impl-Stream-for-Buffered-S-poll_next-loop-this-init-goal {𝓁}
+stream-impl-Stream-for-Buffered-S-poll_next-loop-this-init generics known =
+    let old = known.args.self.old.slots in
+    let each : Each (Goes generics.S-Item-Future.reaches) old known.match-ready.this-slots = elim known.match-ready.branch [
+      | inl way ↦ subst (Each (Goes generics.S-Item-Future.reaches) old) (sym way.this-slots-is) way.loop-ready.invariant
+      | inr way ↦ subst (Each (Goes generics.S-Item-Future.reaches) old) (sym way.this-slots-is) way.loop-index.invariant
+    ] in
+    (drawn_none generics.S-Stream.gives generics.S-Item-Future.reaches known.args.self.old.stream old known.match-ready.this-slots
+        each,
+      record { lower = λ few. grind only (few, each_long (Goes generics.S-Item-Future.reaches) old known.match-ready.this-slots each) })
+
+pub stream-impl-Stream-for-Buffered-S-poll_next-loop-this-preserved {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → stream-impl-Stream-for-Buffered-S-poll_next-loop-this-preserved-goal {𝓁}
+stream-impl-Stream-for-Buffered-S-poll_next-loop-this-preserved generics known =
+    let was = subst
+        (λ stream. Drawn generics.S-Stream.gives generics.S-Item-Future.reaches known.args.self.old.stream stream
+          known.args.self.old.slots known.loop-this.this-slots)
+        known.in-Some-stream.is known.loop-this.invariant.0 in
+    (elim known.match-polled-in-Ready.branch [
+      | inl way ↦ subst
+          (λ stream. Drawn generics.S-Stream.gives generics.S-Item-Future.reaches known.args.self.old.stream stream
+            known.args.self.old.slots known.match-polled-in-Ready.this-slots)
+          (sym (way.this-stream-is ∙ known.end-value))
+          (drew generics.S-Stream.gives generics.S-Item-Future.reaches known.args.self.old.stream known.in-Some-stream.field-0
+            known.borrow-stream-in-Some.new known.args.self.old.slots known.loop-this.this-slots
+            known.match-polled-in-Ready.this-slots way.in-Some-polled.field-0 way.borrow-poll-in-Some-2.new was
+            (grind only (known.poll_next-polled.ensures.value, known.as_mut.ensures.value, known.in-Ready.is, way.in-Some-polled.is))
+            (subst (λ slot. Goes generics.S-Item-Future.reaches slot way.borrow-poll-in-Some-2.new) way.new-slot.ensures.value
+              way.poll-in-Some.ensures.value)
+            (way.this-slots-is ∙ way.push_back.ensures.value))
+      | inr way ↦
+          let now = drew_end generics.S-Stream.gives generics.S-Item-Future.reaches known.args.self.old.stream
+              known.in-Some-stream.field-0 known.borrow-stream-in-Some.new known.args.self.old.slots known.loop-this.this-slots was
+              (grind only (known.poll_next-polled.ensures.value, known.as_mut.ensures.value, known.in-Ready.is, way.in-None-polled.is)) in
+          subst
+            (λ stream. Drawn generics.S-Stream.gives generics.S-Item-Future.reaches known.args.self.old.stream stream
+              known.args.self.old.slots known.match-polled-in-Ready.this-slots)
+            (sym way.this-stream-is)
+            (subst
+              (Drawn generics.S-Stream.gives generics.S-Item-Future.reaches known.args.self.old.stream None known.args.self.old.slots)
+              (sym way.this-slots-is) now)
+    ],
+      record {
+        lower = λ few. elim known.match-polled-in-Ready.branch [
+          | inl way ↦ grind (way.this-slots-is, way.push_back.ensures.value, known.len-2.ensures.value, known.loop-this-test.is, lengths)
+          | inr way ↦ grind only (way.this-slots-is, known.len-2.ensures.value, known.loop-this-test.is)
+        ];
+      })
+
+pub stream-impl-Stream-for-Buffered-S-poll_next-returns-then-is_done {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → stream-impl-Stream-for-Buffered-S-poll_next-returns-then-is_done-goal {𝓁}
+stream-impl-Stream-for-Buffered-S-poll_next-returns-then-is_done generics known =
+    let gives = generics.S-Stream.gives in
+    let one = generics.S-Item-Future.reaches in
+    let old = known.args.self.old in
+    let at = λ (stream : Option generics.S.Value). Drawn gives one old.stream stream old.slots known.loop-this.this-slots in
+    let same : known.args.self.new.stream ≡ known.after-loop-this.this-stream = grind only (known.end-this, known.end-self) in
+    let drawn : at known.args.self.new.stream = elim known.after-loop-this.branch [
+      | inl way ↦ subst at (grind only (way.this-stream-is, way.end-value, same)) known.loop-this.invariant.0
+      | inr (inl way) ↦ subst at (grind only (way.this-stream-is, way.end-value, same))
+          (drew_nothing gives one old.stream way.in-Some-stream.field-0 way.borrow-stream-in-Some.new old.slots
+            known.loop-this.this-slots (subst at way.in-Some-stream.is known.loop-this.invariant.0)
+            (grind only (way.poll_next-polled.ensures.value, way.as_mut.ensures.value, way.in-Pending.is)))
+      | inr (inr way) ↦ subst at (grind only (way.this-stream-is, same)) known.loop-this.invariant.0
+    ] in
+    elim known.match-front.branch [
+      | inl way ↦
+          let (output, is) = way.is_done-is_done.ensures.value (sym way.is_done-is ∙ known.if-is_done.is) in
+          let first : get_elem? known.loop-this.this-slots 0 ≡ Some (Done output) =
+              grind only (known.front.ensures.value, way.in-Some-front.is, is) in
+          elim known.match-pop_front.branch [
+            | inl way ↦
+                let gave : known.match-pop_front.output ≡ Some output =
+                    way.output-is ∙ way.take-output.ensures.gives output
+                      (grind only (way.in-Some-pop_front.is, known.pop_front.ensures.first, first)) in
+                (known.loop-this.this-slots, drawn, record {
+                  lower =
+                      (subst (λ given. Yields known.loop-this.this-slots known.args.self.new.slots known.args.self.new.stream (Ready given))
+                          (sym gave) (grind only (headed known.loop-this.this-slots (Done output) first, known.pop_front.ensures.rest,
+                            known.end-this, known.end-self)),
+                        grind only (known.end-this, known.end-self), known.loop-this.invariant.1.lower);
+                })
+            | inr way ↦ absurd (grind only (way.in-None-pop_front.is, known.pop_front.ensures.first, first))
+          ]
+      | inr way ↦ absurd (grind only (way.is_done-is, known.if-is_done.is))
+    ]
+
+pub stream-impl-Stream-for-Buffered-S-poll_next-returns {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → stream-impl-Stream-for-Buffered-S-poll_next-returns-goal {𝓁}
+stream-impl-Stream-for-Buffered-S-poll_next-returns generics known =
+    let gives = generics.S-Stream.gives in
+    let one = generics.S-Item-Future.reaches in
+    let old = known.args.self.old in
+    let at = λ (stream : Option generics.S.Value). Drawn gives one old.stream stream old.slots known.loop-this.this-slots in
+    let same : (known.args.self.new.stream ≡ known.after-loop-this.this-stream) × (known.args.self.new.slots ≡ known.loop-this.this-slots)
+        × (known.args.self.new.limit ≡ known.args.self.old.limit) =
+        elim known.not-then-is_empty.branch [
+          | inl way ↦ (grind only (way.end-this, known.end-self), grind only (way.end-this, known.end-self), grind only (way.end-this, known.end-self))
+          | inr way ↦ (grind only (way.end-this, known.end-self), grind only (way.end-this, known.end-self), grind only (way.end-this, known.end-self))
+        ] in
+    let drawn : at known.args.self.new.stream = elim known.after-loop-this.branch [
+      | inl way ↦ subst at (grind only (way.this-stream-is, way.end-value, same)) known.loop-this.invariant.0
+      | inr (inl way) ↦ subst at (grind only (way.this-stream-is, way.end-value, same))
+          (drew_nothing gives one old.stream way.in-Some-stream.field-0 way.borrow-stream-in-Some.new old.slots
+            known.loop-this.this-slots (subst at way.in-Some-stream.is known.loop-this.invariant.0)
+            (grind only (way.poll_next-polled.ensures.value, way.as_mut.ensures.value, way.in-Pending.is)))
+      | inr (inr way) ↦ subst at (grind only (way.this-stream-is, same)) known.loop-this.invariant.0
+    ] in
+    (known.loop-this.this-slots, drawn, record { lower = (same.1, same.2, known.loop-this.invariant.1.lower) })

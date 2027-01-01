@@ -1,0 +1,96 @@
+-- Polls of a stream follow one another.
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.rattle_futures.crate.proofs.Steps use each_none, each_on, goes_none, goes_on, map_append
+from Rattle.rattle_futures.specs use Adds, Collects, Draws, Drawn, Each, Gives, Goes, Many, Nexts, Reaches
+from Rattle.rattle_futures.types use Running, both-Slot as Slot
+from RattleGenerated.Prelude use Lift, List, None, Option, Pending, Poll, Ready, Some, ◌≡◌
+from native.List use drop, get_elem?
+from std.List use [], append-nil, append_assoc, map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+pub headed : {A : Type 0} (list : List A) (x : A) → get_elem? list 0 ≡ Some x → list ≡ x ∷ drop 1 list
+headed [] x is = absurd (grind only is)
+headed (y ∷ ys) x is = grind only is
+
+-- One more poll of the stream under a `next`.
+pub next_on {𝓁} : {S X : Type 0} (one : Gives {𝓁} S X) (start old new : S) (result : Poll (Option X))
+    → Nexts one start old Pending
+    → one old new result
+    → Nexts one start new result
+next_on one start old new Pending (count, before) step = (suc count, (old, before, step))
+next_on one start old new (Ready _) (count, before) step = (count, old, before, step)
+
+mod _ {𝓁} {S X C : Type 0} (one : Gives {𝓁} S X) (add : C → X → C → Type 0) where
+  pub added : (start : S × C) (old new : S) (all all' : C) (item : X)
+      → Collects one add start (old, all) Pending
+      → one old new (Ready (Some item))
+      → add all item all'
+      → Collects one add start (new, all') Pending
+  added start old new all all' item (count, before) step adds =
+      (suc count, ((old, all), before, inr (item, step, record { lower = adds })))
+
+  pub not_yet : (start : S × C) (old new : S) (all : C)
+      → Collects one add start (old, all) Pending
+      → one old new Pending
+      → Collects one add start (new, all) Pending
+  not_yet start old new all (count, before) step =
+      (suc count, ((old, all), before, inl (step, record { lower = refl })))
+
+  pub over : (start : S × C) (old : S) (now : S × C) (all : C)
+      → Collects one add start (old, all) Pending
+      → one old now.0 (Ready None)
+      → Collects one add start now (Ready all)
+  over start old now all (count, before) step = (count, old, before, step)
+
+mod _ {𝓁} {F X : Type 0} (step : F → X → Type 𝓁) where
+  pub each_last : (xs : List F) (ys : List X) (x : F) (y : X)
+      → Each step xs ys
+      → step x y
+      → Each step (xs ++ [ x ]) (ys ++ [ y ])
+  each_last [] [] x y _ last = (last, record { lower = tt })
+  each_last (_ ∷ xs) (_ ∷ ys) x y (first, rest) last = (first, each_last xs ys x y rest last)
+  each_last [] (_ ∷ _) x y each _ = absurd each.lower
+  each_last (_ ∷ _) [] x y each _ = absurd each.lower
+
+mod _ {𝓁} {S F X : Type 0} (gives : Gives {𝓁} S F) (one : Reaches {𝓁} F X) where
+  run : F → Slot F X
+  run future = Running future None
+
+  -- Nothing was drawn yet.
+  pub drawn_none : (stream : Option S) (slots slots' : List (Slot F X))
+      → Each (Goes one) slots slots'
+      → Drawn gives one stream stream slots slots'
+  drawn_none stream slots slots' each =
+      (zero, [], record { lower = refl }, subst (λ slots. Each (Goes one) slots slots') (sym (append-nil slots)) each)
+
+  pub drew : (stream : Option S) (old new : S) (slots now now' : List (Slot F X)) (future : F) (slot : Slot F X)
+      → Drawn gives one stream (Some old) slots now
+      → gives old new (Ready (Some future))
+      → Goes one (Running future None) slot
+      → now' ≡ now ++ [ slot ]
+      → Drawn gives one stream (Some new) slots now'
+  drew stream old new slots now now' future slot (count, futures, before, each) step goes is =
+      (suc count, futures ++ [ future ],
+        ((Some old, futures), before, inr (future, step, record { lower = refl })),
+        subst (Each (Goes one) (slots ++ map (λ future. Running future None) (futures ++ [ future ]))) (sym is)
+          (subst (λ start. Each (Goes one) start (now ++ [ slot ])) same
+            (each_last (Goes one) _ now (Running future None) slot each goes)))
+    where
+      same : (slots ++ map (λ future. Running future None) futures) ++ [ Running future None ]
+          ≡ slots ++ map (λ future. Running future None) (futures ++ [ future ])
+      same = append_assoc slots _ _ ∙ ap (slots ++◌) (sym (map_append (λ future. Running future None) futures [ future ]))
+
+  pub drew_end : (stream : Option S) (old new : S) (slots now : List (Slot F X))
+      → Drawn gives one stream (Some old) slots now
+      → gives old new (Ready None)
+      → Drawn gives one stream None slots now
+  drew_end stream old new slots now (count, futures, before, each) step =
+      (suc count, futures, ((Some old, futures), before, ((new, step), record { lower = refl })), each)
+
+  pub drew_nothing : (stream : Option S) (old new : S) (slots now : List (Slot F X))
+      → Drawn gives one stream (Some old) slots now
+      → gives old new Pending
+      → Drawn gives one stream (Some new) slots now
+  drew_nothing stream old new slots now (count, futures, before, each) step =
+      (suc count, futures, ((Some old, futures), before, inl (step, record { lower = refl })), each)

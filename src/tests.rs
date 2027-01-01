@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 
-use crate::future::{self, FutureExt, join_all};
+use crate::future::{self, Either, FutureExt, join, join_all, select};
 use crate::stream::{self, StreamExt};
 
 /// Counts how often it is woken.
@@ -165,6 +165,20 @@ fn join_all_keeps_the_order() {
     let futures = (0..40usize).map(|i| after(i * 7 % 5, i));
     assert_eq!(run(join_all(futures)), (0..40).collect::<Vec<usize>>());
     assert_eq!(run(join_all(Vec::<After<u8>>::new())), Vec::<u8>::new());
+}
+
+#[test]
+fn two_futures_at_once() {
+    assert_eq!(run(join(after(3, 'a'), after(1, "b"))), ('a', "b"));
+    // The other one goes on.
+    let Either::Right((output, other)) = run(select(after(3, 'a'), after(1, "b"))) else {
+        panic!("the second is faster");
+    };
+    assert_eq!((output, other.turns), ("b", 1));
+    assert_eq!(run(other), 'a');
+    // The first is asked first.
+    assert!(matches!(run(select(after(1, 1), after(1, 2))), Either::Left((1, _))));
+    assert_eq!(Either::<u8, u8>::Right(4).into_inner(), 4);
 }
 
 #[test]

@@ -4,7 +4,7 @@ in LICENSE. What comes from them, or is close to them, stays under their own ter
 ================================================================================
 futures-util 0.3.34 and futures-core 0.3.34 (MIT or Apache-2.0; used under MIT)
 https://github.com/rust-lang/futures-rs
-src/future.rs and src/stream.rs have their names, signatures and behaviour; short parts are close to their source.
+src/future.rs, src/both.rt and src/stream.rt have their names, signatures and behaviour; short parts are close to their source.
 ================================================================================
 
 Copyright (c) 2016 Alex Crichton
@@ -33,3 +33,11 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+================================================================================
+rattle-async 0.2.0 (Apache-2.0, whose text is in LICENSE-APACHE)
+https://github.com/by77er/rattle-async, commit 9760a3cc0c571c3e7591f9cf216fabe855634e33
+Its licence file names no copyright holder; the author of its commits is Matt Holmes.
+The specs of `join` and `select` in specs/Lib.antt, Goes, Joins and Selects, are adapted from kit/specs/Pairs.antt.
+They are changed: they speak of slots and of what led to a future's state, and `select` gives the other future back.
+================================================================================

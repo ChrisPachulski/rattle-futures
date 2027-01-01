@@ -2,7 +2,7 @@
 name = "rattle_futures"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "MIT AND Apache-2.0"
 description = "Futures and streams that need no runtime: a replacement for parts of futures-util"
 publish = false
 

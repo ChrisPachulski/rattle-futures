@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Both
+pub mod Polls
+pub mod Starting
+pub mod Steps
+pub mod Streams
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+pub from Rattle.rattle_futures.crate.proofs.Both use *
+pub from Rattle.rattle_futures.crate.proofs.Polls use *
+pub from Rattle.rattle_futures.crate.proofs.Starting use *

@@ -1,0 +1,9 @@
+//! Adds one item to a collection. `plain/add.rs` does the same with what stable Rust has.
+
+#![dialect(Rust)]
+
+pub(crate) fn add<T, C: Extend<T>>(all: &mut C, item: T)
+    ensures { C-Extend.extend_one_gives all.old item all.new }
+{
+    C::extend_one(all, item);
+}

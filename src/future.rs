@@ -7,9 +7,9 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock, TryLockError};
 use std::task::{Context, Poll, Wake, Waker};
 
-use crate::ready::{EntryWaker, FEW, Ready};
 use crate::slab::Slab;
 
+pub use crate::both::{Either, Join, JoinAll, Select, join, join_all, select};
 pub use std::future::{Pending, Ready as ReadyFuture, pending, ready};
 
 /// A future whose type is forgotten.
@@ -242,116 +242,5 @@ impl<F: Future> Drop for Shared<F> {
 impl<F: Future> std::fmt::Debug for Shared<F> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Shared").finish()
-    }
-}
-
-/// A future, or its output once it has finished.
-pub(crate) enum Slot<F: Future> {
-    /// With a waker of its own, unless there are only a few.
-    Running(Pin<Box<F>>, Option<EntryWaker>),
-    Done(F::Output),
-    Taken,
-}
-
-impl<F: Future> Slot<F> {
-    pub(crate) fn new(future: F, waker: Option<EntryWaker>) -> Slot<F> {
-        Slot::Running(Box::pin(future), waker)
-    }
-
-    /// Polls the future if it is still running. Gives `true` if that finished it.
-    pub(crate) fn poll(&mut self, cx: &mut Context<'_>) -> bool {
-        let polled = match self {
-            Slot::Running(future, Some(waker)) => future.as_mut().poll(&mut Context::from_waker(waker.begin())),
-            Slot::Running(future, None) => future.as_mut().poll(cx),
-            _ => return false,
-        };
-        match polled {
-            Poll::Ready(output) => {
-                *self = Slot::Done(output);
-                true
-            }
-            Poll::Pending => false,
-        }
-    }
-
-    pub(crate) fn is_done(&self) -> bool {
-        matches!(self, Slot::Done(_))
-    }
-
-    /// The output, if it has finished.
-    pub(crate) fn take(&mut self) -> Option<F::Output> {
-        match std::mem::replace(self, Slot::Taken) {
-            Slot::Done(output) => Some(output),
-            _ => None,
-        }
-    }
-}
-
-/// Awaits all futures at once, and gives what they gave in their order.
-pub fn join_all<I>(futures: I) -> JoinAll<I::Item>
-where
-    I: IntoIterator,
-    I::Item: Future,
-{
-    let mut slots: Vec<Slot<I::Item>> = futures.into_iter().map(|future: I::Item| Slot::new(future, None)).collect();
-    let mut ready: Option<Ready> = None;
-    if slots.len() > FEW {
-        let queue = Ready::new();
-        for (index, slot) in slots.iter_mut().enumerate() {
-            if let Slot::Running(_, waker) = slot {
-                *waker = Some(queue.add(index as u64));
-            }
-        }
-        ready = Some(queue);
-    }
-    JoinAll { left: slots.len(), slots, ready, has_started: false }
-}
-
-#[must_use = "futures do nothing unless you `.await` or poll them"]
-pub struct JoinAll<F: Future> {
-    slots: Vec<Slot<F>>,
-    left: usize,
-    /// Which were woken, if there are more than a few.
-    ready: Option<Ready>,
-    has_started: bool,
-}
-
-/// Nothing in it is pinned but what is in boxes.
-impl<F: Future> Unpin for JoinAll<F> {}
-
-impl<F: Future> Future for JoinAll<F> {
-    type Output = Vec<F::Output>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Vec<F::Output>> {
-        let this = self.get_mut();
-        if let Some(ready) = &mut this.ready {
-            ready.start(cx);
-        }
-        match &mut this.ready {
-            Some(ready) if this.has_started => {
-                while let Some(key) = ready.next() {
-                    if this.slots[key as usize].poll(cx) {
-                        this.left -= 1;
-                    }
-                }
-            }
-            _ => {
-                this.has_started = true;
-                for slot in this.slots.iter_mut() {
-                    if slot.poll(cx) {
-                        this.left -= 1;
-                    }
-                }
-            }
-        }
-        if this.left > 0 {
-            return Poll::Pending;
-        }
-        let slots = std::mem::take(&mut this.slots);
-        let mut outputs = Vec::with_capacity(slots.len());
-        for mut slot in slots {
-            outputs.push(slot.take().expect("every future has finished"));
-        }
-        Poll::Ready(outputs)
     }
 }

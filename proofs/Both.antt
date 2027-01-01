@@ -1,0 +1,121 @@
+-- What a poll of several futures shows.
+from RattleGenerated.Prelude use ThisTarget
+
+mod Both ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattle_futures.crate.needs use
+    both-impl-Future-for-JoinAll-F-poll-loop-index-init-goal, both-impl-Future-for-JoinAll-F-poll-loop-index-preserved-goal,
+    both-impl-Future-for-JoinAll-F-poll-loop-ready-init-goal, both-impl-Future-for-JoinAll-F-poll-loop-ready-preserved-goal,
+    both-impl-Future-for-JoinAll-F-poll-loop-slot-preserved-goal, both-impl-Future-for-JoinAll-F-poll-returns-goal,
+    both-impl-Future-for-JoinAll-F-poll-returns-then-left-gt0-goal,
+    both-impl-Future-for-Select-A-B-poll-returns-in-Ready-goal, both-impl-Future-for-Select-A-B-poll-returns-in-Ready-2-goal
+from Rattle.rattle_futures.crate.proofs.Steps use map_append, each_done, each_none, each_then, goes_none, goes_on, left, none_yet, right, slot_on
+from Rattle.rattle_futures.specs use AllGo, Each, Goes, Selects
+from Rattle.rattle_futures.types use Done
+from Rattle.std.contracts use collections-vec_deque-VecDeque-read-Hidden
+from RattleGenerated.Prelude use Option, Pending, Ready, Some, ◌≡◌
+from std.List use append-nil, append_assoc, map
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌∙◌
+
+pub both-impl-Future-for-Select-A-B-poll-returns-in-Ready {𝓁} :
+    both-impl-Future-for-Select-A-B-poll-returns-in-Ready-goal {𝓁}
+both-impl-Future-for-Select-A-B-poll-returns-in-Ready generics known =
+    let one = generics.A-Future.reaches in
+    let other = generics.B-Future.reaches in
+    let old = known.args.self.old.both in
+    let was : old ≡ Some known.in-Some.field-0 = grind only (known.in-Some.is, known.take-first.ensures) in
+    let gives = λ (start : _) (before : Selects one other start old Pending). left one other start old known.args.self.new.both
+        known.in-Some.field-0.0 known.new.result.old known.new.result.new
+        known.in-Some.field-0.1 known.in-Ready.field-0 known.poll.result
+        was (grind only known.new.ensures) known.in-Ready.is
+        (known.poll.ensures.advances, known.poll.ensures.can_finish) before in
+    record {
+      advances = λ start. gives start.both;
+      can_finish = λ _ _. (known.args.self.old, gives old (none_yet one other old _ _ was));
+      waits = λ _ _. refl;
+    }
+
+pub both-impl-Future-for-Select-A-B-poll-returns-in-Ready-2 {𝓁} :
+    both-impl-Future-for-Select-A-B-poll-returns-in-Ready-2-goal {𝓁}
+both-impl-Future-for-Select-A-B-poll-returns-in-Ready-2 generics known =
+    let one = generics.A-Future.reaches in
+    let other = generics.B-Future.reaches in
+    let old = known.args.self.old.both in
+    let was : old ≡ Some known.in-Some.field-0 = grind only (known.in-Some.is, known.take-first.ensures) in
+    let gives = λ (start : _) (before : Selects one other start old Pending). right one other start old known.args.self.new.both
+        known.in-Some.field-0.0 known.new.result.old known.borrow-new.new
+        known.in-Some.field-0.1 known.new-2.result.old known.new-2.result.new
+        known.in-Ready-poll.field-0 known.poll.result known.poll-2.result
+        was (grind only known.new.ensures) known.in-Pending.is
+        (grind only (known.new.ensures, known.poll.ensures))
+        (grind only known.new-2.ensures) known.in-Ready-poll.is
+        (known.poll-2.ensures.advances, known.poll-2.ensures.can_finish) before in
+    record {
+      advances = λ start. gives start.both;
+      can_finish = λ _ _. (known.args.self.old, gives old (none_yet one other old _ _ was));
+      waits = λ _ _. refl;
+    }
+
+-- ---- `join_all`
+
+pub both-impl-Future-for-JoinAll-F-poll-loop-ready-init {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-impl-Future-for-JoinAll-F-poll-loop-ready-init-goal {𝓁}
+both-impl-Future-for-JoinAll-F-poll-loop-ready-init generics known =
+    each_none (Goes generics.F-Future.reaches) (goes_none generics.F-Future.reaches) known.args.self.old.slots
+
+pub both-impl-Future-for-JoinAll-F-poll-loop-index-init {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-impl-Future-for-JoinAll-F-poll-loop-index-init-goal {𝓁}
+both-impl-Future-for-JoinAll-F-poll-loop-index-init generics known =
+    each_none (Goes generics.F-Future.reaches) (goes_none generics.F-Future.reaches) known.args.self.old.slots
+
+pub both-impl-Future-for-JoinAll-F-poll-loop-ready-preserved {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-impl-Future-for-JoinAll-F-poll-loop-ready-preserved-goal {𝓁}
+both-impl-Future-for-JoinAll-F-poll-loop-ready-preserved generics known =
+    slot_on generics.F-Future.reaches _ _ known.deref_mut.result.old known.deref_mut.result.new _ _ _ _
+      known.loop-ready.invariant (grind only known.deref_mut.ensures) known.element-value.is known.poll.ensures.value
+      known.end-value (grind only known.deref_mut.ensures)
+
+pub both-impl-Future-for-JoinAll-F-poll-loop-index-preserved {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-impl-Future-for-JoinAll-F-poll-loop-index-preserved-goal {𝓁}
+both-impl-Future-for-JoinAll-F-poll-loop-index-preserved generics known =
+    slot_on generics.F-Future.reaches _ _ known.deref_mut-else-ready.result.old known.deref_mut-else-ready.result.new _ _ _ _
+      known.loop-index.invariant (grind only known.deref_mut-else-ready.ensures) known.element-value.is
+      known.poll-else-ready.ensures.value known.end-value (grind only known.deref_mut-else-ready.ensures)
+
+pub both-impl-Future-for-JoinAll-F-poll-loop-slot-preserved {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-impl-Future-for-JoinAll-F-poll-loop-slot-preserved-goal {𝓁}
+both-impl-Future-for-JoinAll-F-poll-loop-slot-preserved generics known =
+    let held = known.loop-slot.invariant.lower in
+    let was = known.take.ensures.finished known.expect.result (grind only known.expect.ensures) in
+    record { lower = grind (held, was, known.push.ensures, known.next-2.ensures, known.in-Some-next-2.is, map_append, append_assoc) }
+
+pub both-impl-Future-for-JoinAll-F-poll-returns-then-left-gt0 {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-impl-Future-for-JoinAll-F-poll-returns-then-left-gt0-goal {𝓁}
+both-impl-Future-for-JoinAll-F-poll-returns-then-left-gt0 generics known =
+    let one = generics.F-Future.reaches in
+    record {
+      advances = λ start before.
+          each_then (Goes one) (goes_on one) start.slots known.args.self.old.slots known.args.self.new.slots before
+            (elim known.after-match-ready-2.branch [
+              | inl way ↦ subst (Each (Goes one) known.args.self.old.slots)
+                  (grind only (way.this-slots-is, known.end-this, known.end-self)) way.loop-ready.invariant
+              | inr way ↦ subst (Each (Goes one) known.args.self.old.slots)
+                  (grind only (way.this-slots-is, known.end-this, known.end-self)) way.loop-index.invariant
+            ]);
+      can_finish = λ _ is. absurd (grind only is);
+      waits = λ _ _. refl;
+    }
+
+pub both-impl-Future-for-JoinAll-F-poll-returns {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-impl-Future-for-JoinAll-F-poll-returns-goal {𝓁}
+both-impl-Future-for-JoinAll-F-poll-returns generics known =
+    let one = generics.F-Future.reaches in
+    let old = known.args.self.old.slots in
+    let outputs = known.loop-slot.outputs in
+    let same : known.after-match-ready-2.this-slots ≡ map Done outputs =
+        grind (known.loop-slot.invariant.lower, known.next-2.ensures, known.in-None-next-2.is, known.into_iter.ensures,
+          known.take-slots.ensures, append-nil) in
+    let steps : Each (Goes one) old (map Done outputs) = elim known.after-match-ready-2.branch [
+      | inl way ↦ subst (Each (Goes one) old) (sym way.this-slots-is ∙ same) way.loop-ready.invariant
+      | inr way ↦ subst (Each (Goes one) old) (sym way.this-slots-is ∙ same) way.loop-index.invariant
+    ] in
+    record {
+      advances = λ start before.
+          each_done one start.slots outputs (each_then (Goes one) (goes_on one) start.slots old (map Done outputs) before steps);
+      can_finish = λ _ _. (known.args.self.old, each_done one old outputs steps);
+      waits = λ _ _. refl;
+    }

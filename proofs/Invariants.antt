@@ -1,0 +1,57 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattle_futures.crate.given use
+    both-impl-Future-for-JoinAll-F-poll-given, both-join_all-given, stream-impl-Future-for-Collect-S-C-poll-given,
+    stream-impl-Stream-for-Buffered-S-poll_next-given
+from Rattle.core.specs.Traits.Iterator use Yields
+from Rattle.rattle_futures.specs use Collects, Drawn, Each, Goes, Starts
+from Rattle.rattle_futures.types use Done
+from Rattle.std.contracts use collections-vec_deque-VecDeque-read-Hidden
+from RattleGenerated.Prelude use Lift, List, Pending, ◌++◌, ◌≡◌
+from Prim.Native.Nat use ◌≤◌
+from native.List use length
+from std.List use map
+
+abbrev pub both-impl-Future-for-JoinAll-F-poll {𝓁} :
+    ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄
+    → (generics : _) → both-impl-Future-for-JoinAll-F-poll-given {𝓁, _} generics
+both-impl-Future-for-JoinAll-F-poll generics = record {
+  loop-ready = λ now. Each (Goes generics.F-Future.reaches) now.args.self.old.slots now.this.old.slots;
+  loop-index = λ now. Each (Goes generics.F-Future.reaches) now.args.self.old.slots now.this.old.slots;
+  loop-slot = λ now. Lift (map Done now.outputs ++ now.slot-iterator ≡ now.slot-iterator-initial);
+}
+
+abbrev pub stream-impl-Future-for-Collect-S-C-poll {𝓁} :
+    (generics : _) → stream-impl-Future-for-Collect-S-C-poll-given {𝓁, _} generics
+stream-impl-Future-for-Collect-S-C-poll generics = record {
+  loop-this = λ now.
+      (start : _)
+      → Collects generics.S-Stream.gives generics.C-Extend.extend_one_gives start
+          (now.args.self.old.stream, now.args.self.old.all) Pending
+      → Collects generics.S-Stream.gives generics.C-Extend.extend_one_gives start
+          (now.this.old.stream, now.this.old.all) Pending;
+}
+
+abbrev pub stream-impl-Stream-for-Buffered-S-poll_next {𝓁} :
+    ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄
+    → (generics : _) → stream-impl-Stream-for-Buffered-S-poll_next-given {𝓁, _} generics
+stream-impl-Stream-for-Buffered-S-poll_next generics = record {
+  loop-ready = λ now. Each (Goes generics.S-Item-Future.reaches) now.args.self.old.slots now.this.old.slots;
+  loop-index = λ now. Each (Goes generics.S-Item-Future.reaches) now.args.self.old.slots now.this.old.slots;
+  loop-this = λ now.
+      Drawn generics.S-Stream.gives generics.S-Item-Future.reaches now.args.self.old.stream now.this.old.stream
+        now.args.self.old.slots now.this.old.slots
+      × Lift {0, 𝓁} (length now.args.self.old.slots ≤ now.args.self.old.limit → length now.this.old.slots ≤ now.args.self.old.limit);
+}
+
+abbrev pub both-join_all {𝓁} :
+    ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → (generics : _) → both-join_all-given {𝓁, 𝓁} generics
+both-join_all generics = record {
+  loop-future = λ now.
+      (items : List generics.I-Item.Value)
+      × Yields generics.I-IntoIter-Iterator.next_gives now.future-iterator-initial items now.future-iterator
+      × Lift {0, 𝓁} (Starts items now.slots);
+  loop-index = λ now.
+      Lift {0, 𝓁} ((items : List generics.I-Item.Value) → Starts items now.slots-initial → Starts items now.slots);
+}

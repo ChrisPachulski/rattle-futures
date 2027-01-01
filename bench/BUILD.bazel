@@ -4,6 +4,7 @@ rattle_binary(
     name = "bench_futures",
     o3 = True,
     proved = False,
+    whole_program = True,
     deps = [
         "//:rattle_futures",
         "@rattle//library/std",

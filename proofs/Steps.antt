@@ -1,0 +1,153 @@
+-- Polls follow one another.
+from RattleGenerated.Prelude use Lift, List, None, Option, Pending, Poll, Ready, Some, ℕ, ◌≡◌
+from Prim.Native.Nat use suc, zero
+from Rattle.rattle_futures.specs use Each, Gave, Goes, Polled, Reaches, Selects
+from Rattle.rattle_futures.types use Done, Left, Right, Running, Taken, both-Slot as Slot
+from native.List use get_elem?, length, set
+from std.List use [], map, ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+pub map_append : {A B : Type 0} (f : A → B) (xs ys : List A) → map f (xs ++ ys) ≡ map f xs ++ map f ys
+map_append f [] ys = refl
+map_append f (x ∷ xs) ys = ap (◌∷◌ (f x)) (map_append f xs ys)
+
+mod _ {𝓁} {F X : Type 0} (one : Reaches {𝓁} F X) where
+  pub polled_none : (it : F) → Polled one it it Pending
+  polled_none it = (λ _ before. before, λ _ is. absurd (grind only is))
+
+  pub polled_on : {old middle new : F} {result : Poll X}
+      → Polled one old middle Pending
+      → Polled one middle new result
+      → Polled one old new result
+  polled_on before after = (λ start is. after.0 start (before.0 start is), after.1)
+
+  pub goes_none : (it : Slot F X) → Goes one it it
+  goes_none (Running it _) = polled_none it
+  goes_none (Done _) = record { lower = refl }
+  goes_none Taken = record { lower = tt }
+
+  pub goes_on : (old middle new : Slot F X) → Goes one old middle → Goes one middle new → Goes one old new
+  goes_on (Running _ _) (Running _ _) (Running _ _) before after = polled_on before after
+  goes_on (Running _ _) (Running _ _) (Done _) before (new, after) = (new, polled_on before after)
+  goes_on (Running _ _) (Done output) (Done other) (new, before) same =
+      (new, subst (λ output. Polled one _ new (Ready output)) (sym same.lower) before)
+  goes_on (Done _) (Done _) (Done _) before after = record { lower = after.lower ∙ before.lower }
+  goes_on Taken Taken Taken _ _ = record { lower = tt }
+  goes_on (Running _ _) (Running _ _) Taken _ after = absurd after.lower
+  goes_on (Running _ _) (Done _) (Running _ _) _ after = absurd after.lower
+  goes_on (Running _ _) (Done _) Taken _ after = absurd after.lower
+  goes_on (Running _ _) Taken _ before _ = absurd before.lower
+  goes_on (Done _) (Running _ _) _ before _ = absurd before.lower
+  goes_on (Done _) (Done _) (Running _ _) _ after = absurd after.lower
+  goes_on (Done _) (Done _) Taken _ after = absurd after.lower
+  goes_on (Done _) Taken _ before _ = absurd before.lower
+  goes_on Taken (Running _ _) _ before _ = absurd before.lower
+  goes_on Taken (Done _) _ before _ = absurd before.lower
+  goes_on Taken Taken (Running _ _) _ after = absurd after.lower
+  goes_on Taken Taken (Done _) _ after = absurd after.lower
+
+mod _ {𝓁} {A : Type 0} (step : A → A → Type 𝓁) where
+  pub each_none : ((it : A) → step it it) → (list : List A) → Each step list list
+  each_none none [] = record { lower = tt }
+  each_none none (x ∷ xs) = (none x, each_none none xs)
+
+  pub each_long : (old now : List A) → Each step old now → length now ≡ length old
+  each_long [] [] _ = refl
+  each_long (_ ∷ xs) (_ ∷ ys) (_, rest) = ap suc (each_long xs ys rest)
+  each_long [] (_ ∷ _) each = absurd each.lower
+  each_long (_ ∷ _) [] each = absurd each.lower
+
+  -- One step of each, and then another.
+  pub each_then : ((a b c : A) → step a b → step b c → step a c)
+      → (old middle new : List A) → Each step old middle → Each step middle new → Each step old new
+  each_then on [] [] [] _ _ = record { lower = tt }
+  each_then on (x ∷ xs) (y ∷ ys) (z ∷ zs) (first, rest) (first', rest') =
+      (on x y z first first', each_then on xs ys zs rest rest')
+  each_then on [] (_ ∷ _) _ each _ = absurd each.lower
+  each_then on (_ ∷ _) [] _ each _ = absurd each.lower
+  each_then on [] [] (_ ∷ _) _ each = absurd each.lower
+  each_then on (_ ∷ _) (_ ∷ _) [] _ each = absurd each.lower
+
+  -- One more step of one of them.
+  pub each_on : ((a b c : A) → step a b → step b c → step a c)
+      → (old now : List A) (index : ℕ) (from to : A)
+      → get_elem? now index ≡ Some from
+      → step from to
+      → Each step old now
+      → Each step old (set now index to)
+  each_on on (x ∷ xs) (y ∷ ys) zero from to is next (first, rest) =
+      (on x from to (subst (λ y. step x y) (grind only is) first) next, rest)
+  each_on on (x ∷ xs) (y ∷ ys) (suc index) from to is next (first, rest) =
+      (first, each_on on xs ys index from to is next rest)
+  each_on on [] [] index from to is _ _ = absurd (grind only is)
+  each_on on [] (_ ∷ _) index from to is _ each = absurd each.lower
+  each_on on (_ ∷ _) [] index from to is _ each = absurd each.lower
+
+-- All are done, with these outputs.
+pub each_done {𝓁} : {F X : Type 0} (one : Reaches {𝓁} F X) (start : List (Slot F X)) (outputs : List X)
+    → Each (Goes one) start (map Done outputs)
+    → Each (λ slot output. Goes one slot (Done output)) start outputs
+each_done one [] [] _ = record { lower = tt }
+each_done one (_ ∷ start) (_ ∷ outputs) (first, rest) = (first, each_done one start outputs rest)
+each_done one [] (_ ∷ _) each = absurd each.lower
+each_done one (_ ∷ _) [] each = absurd each.lower
+
+mod _ {𝓁} {A B X Y : Type 0} (one : Reaches {𝓁} A X) (other : Reaches {𝓁} B Y) where
+  -- The first future of a `select` gave its output.
+  pub left : (start old now : Option (A × B)) (a from to : A) (b : B) (x : X) (given : Poll X)
+      → old ≡ Some (a, b)
+      → from ≡ a
+      → given ≡ Ready x
+      → Polled one from to given
+      → Selects one other start old Pending
+      → Selects one other start now (Ready (Left (x, b)))
+  left start old now a from to b x given old_is from_is given_is step before =
+      by_start start (subst (λ old. Selects one other start old Pending) old_is before)
+    where
+      step' : Polled one a to (Ready x)
+      step' = subst (λ given. Polled one a to given) given_is (subst (λ from. Polled one from to given) from_is step)
+      by_start : (start : Option (A × B)) → Selects one other start (Some (a, b)) Pending
+          → Selects one other start now (Ready (Left (x, b)))
+      by_start (Some _) before = ((to, polled_on one before.0 step'), before.1)
+      by_start None before = absurd before.lower
+
+  -- The second did, and the first is still pending.
+  pub right : (start old now : Option (A × B)) (a from to : A) (b from' to' : B) (y : Y) (waits : Poll X) (given : Poll Y)
+      → old ≡ Some (a, b)
+      → from ≡ a
+      → waits ≡ Pending
+      → Polled one from to waits
+      → from' ≡ b
+      → given ≡ Ready y
+      → Polled other from' to' given
+      → Selects one other start old Pending
+      → Selects one other start now (Ready (Right (y, to)))
+  right start old now a from to b from' to' y waits given old_is from_is waits_is step from_is' given_is step' before =
+      by_start start (subst (λ old. Selects one other start old Pending) old_is before)
+    where
+      first : Polled one a to Pending
+      first = subst (λ given. Polled one a to given) waits_is (subst (λ from. Polled one from to waits) from_is step)
+      second : Polled other b to' (Ready y)
+      second = subst (λ given. Polled other b to' given) given_is (subst (λ from. Polled other from to' given) from_is' step')
+      by_start : (start : Option (A × B)) → Selects one other start (Some (a, b)) Pending
+          → Selects one other start now (Ready (Right (y, to)))
+      by_start (Some _) before = ((to', polled_on other before.1 second), polled_on one before.0 first)
+      by_start None before = absurd before.lower
+
+  pub none_yet : (both : Option (A × B)) (a : A) (b : B) → both ≡ Some (a, b) → Selects one other both both Pending
+  none_yet both a b is = subst (λ both. Selects one other both both Pending) (sym is) (polled_none one a, polled_none other b)
+
+-- The same as `each_on`, for a slot that was lent out of a list and given back.
+pub slot_on {𝓁} : {F X : Type 0} (one : Reaches {𝓁} F X) (start now lent back new : List (Slot F X)) (index : ℕ)
+    (from to : Slot F X)
+    → Each (Goes one) start now
+    → lent ≡ now
+    → get_elem? lent index ≡ Some from
+    → Goes one from to
+    → back ≡ set lent index to
+    → new ≡ back
+    → Each (Goes one) start new
+slot_on one start now lent back new index from to each lent_is at step back_is new_is =
+    subst (Each (Goes one) start) (sym (new_is ∙ back_is))
+      (each_on (Goes one) (goes_on one) start lent index from to at step
+        (subst (Each (Goes one) start) (sym lent_is) each))

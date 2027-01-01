@@ -1,0 +1,100 @@
+-- `join_all` puts each future into a slot of its own.
+from RattleGenerated.Prelude use ThisTarget
+
+mod Starting ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Traits.Iterator use Drains, Steps, Yields
+from Rattle.rattle_futures.crate.needs use
+    both-join_all-loop-future-init-goal, both-join_all-loop-future-preserved-goal, both-join_all-loop-index-init-goal,
+    both-join_all-loop-index-preserved-goal, both-join_all-returns-goal
+from Rattle.rattle_futures.crate.proofs.Streams use each_last
+from Rattle.rattle_futures.specs use Each, Starts
+from Rattle.rattle_futures.types use Running
+from Rattle.std.contracts use collections-vec_deque-VecDeque-read-Hidden
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleGenerated.Prelude use List, None, Some, ◌≡◌
+from native.List use get_elem?, set
+from std.List use [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌∙◌
+
+mod _ {𝓁} {S A : Type 0} (steps : Steps {𝓁} S A) where
+  yields_on : (before : S) (items : List A) (now : S) (item : A) (after : S)
+      → Yields steps before items now
+      → steps now (Some item) after
+      → Yields steps before (items ++ [ item ]) after
+  yields_on before [] now item after same step =
+      (after, subst (λ it. steps it (Some item) after) (sym same.lower) step, record { lower = refl })
+  yields_on before (x ∷ items) now item after (next, first, rest) step =
+      (next, first, yields_on next items now item after rest step)
+
+  drained : (before : S) (items : List A) (now after : S)
+      → Yields steps before items now
+      → steps now None after
+      → Drains steps before items
+  drained before [] now after same step = (after, subst (λ it. steps it None after) (sym same.lower) step)
+  drained before (x ∷ items) now after (next, first, rest) step = (next, first, drained next items now after rest step)
+
+each_kept : {A B : Type 0} (both : A → B → Type 0) (xs : List A) (ys : List B) (index : ℕ) (from to : B)
+    → get_elem? ys index ≡ Some from
+    → ((x : A) → both x from → both x to)
+    → Each both xs ys
+    → Each both xs (set ys index to)
+each_kept both (x ∷ xs) (y ∷ ys) zero from to is keeps (first, rest) =
+    (keeps x (subst (both x) (grind only is) first), rest)
+each_kept both (x ∷ xs) (y ∷ ys) (suc index) from to is keeps (first, rest) =
+    (first, each_kept both xs ys index from to is keeps rest)
+each_kept both [] [] index from to is _ _ = absurd (grind only is)
+each_kept both [] (_ ∷ _) index from to is _ each = absurd each.lower
+each_kept both (_ ∷ _) [] index from to is _ each = absurd each.lower
+
+pub both-join_all-loop-future-init {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-join_all-loop-future-init-goal {𝓁}
+both-join_all-loop-future-init generics known =
+    ([], record { lower = refl },
+      record { lower = subst (Starts []) (sym known.with_capacity-slots.ensures.value) (record { lower = tt }) })
+
+pub both-join_all-loop-future-preserved {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-join_all-loop-future-preserved-goal {𝓁}
+both-join_all-loop-future-preserved generics known =
+    let (items, gave, held) = known.loop-future.invariant in
+    (items ++ [ known.in-Some.field-0 ],
+      yields_on generics.I-IntoIter-Iterator.next_gives known.into_iter-futures.result items known.loop-future.future-iterator
+        known.in-Some.field-0 known.borrow-next.new gave
+        (subst
+          (λ item. generics.I-IntoIter-Iterator.next_gives known.loop-future.future-iterator item known.borrow-next.new)
+          known.in-Some.is known.next.ensures.value),
+      record {
+        lower = subst (Starts (items ++ [ known.in-Some.field-0 ])) (sym known.push.ensures.value)
+          (each_last _ items known.loop-future.slots known.in-Some.field-0 known.new.result held.lower
+            (None, known.new.ensures.value));
+      })
+
+pub both-join_all-loop-index-init {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-join_all-loop-index-init-goal {𝓁}
+both-join_all-loop-index-init generics known =
+    record { lower = λ _ held. held }
+
+pub both-join_all-loop-index-preserved {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-join_all-loop-index-preserved-goal {𝓁}
+both-join_all-loop-index-preserved generics known =
+    record {
+      lower = λ items before.
+          let held = known.loop-index.invariant.lower items before in
+          subst (Starts items) (sym (grind only (known.deref_mut.ensures, known.end-value)))
+            (each_kept _ items known.loop-index.slots known.loop-index.index known.element-value.value known.borrow-wake_by.new
+              (grind only (known.deref_mut.ensures, known.element-value.is))
+              (λ future has. (Some known.add.result, known.wake_by.ensures.value future has.0 has.1)) held);
+    }
+
+pub both-join_all-returns {𝓁} : ⦃queue : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → both-join_all-returns-goal {𝓁}
+both-join_all-returns generics known =
+    let (items, gave, held) = known.loop-future.invariant in
+    (items, known.into_iter-futures.result, record { lower = known.into_iter-futures.ensures.value },
+      drained generics.I-IntoIter-Iterator.next_gives known.into_iter-futures.result items known.loop-future.future-iterator
+        known.borrow-next.new gave
+        (subst
+          (λ item. generics.I-IntoIter-Iterator.next_gives known.loop-future.future-iterator item known.borrow-next.new)
+          known.in-None.is known.next.ensures.value),
+      record {
+        lower = elim known.if-len-gt30.branch [
+          | inl way ↦ subst (Starts items) (sym way.slots-is) (way.loop-index.invariant.lower items held.lower)
+          | inr way ↦ subst (Starts items) (sym way.slots-is) held.lower
+        ];
+      })

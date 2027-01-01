@@ -1,0 +1,203 @@
+-- What the contracts of `src/` say.
+from Rattle.rattle_futures.types use
+    Done, Left, Right, Running, Taken, both-Either as Either, both-Slot as Slot
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from native.List use length
+from RattleGenerated.Prelude use Lift, List, None, Option, Pending, Poll, Ready, Some, ⊤, ◌≡◌, ◌≢◌, ◌⊎◌
+from Rattle.core.specs.Traits.Iterator use Drains
+from std.List use [], map, ◌++◌, ◌∷◌
+from std.Path use subst
+
+-- How a future says what polling it can do, as the `reaches` of `Future`: from a start to now, with the latest result.
+abbrev pub Reaches {𝓁} : Type 0 → Type 0 → Type (𝓁 + 1)
+Reaches F X = F → F → Poll X → Type 𝓁
+
+-- Polls took a future from `old` to `new`, and the last gave `result`. Whatever led to `old` leads on to `new`, by the
+-- future's own rules, and an output is one that the future can give.
+abbrev pub Polled {𝓁} : {F X : Type 0} → Reaches {𝓁} F X → (old new : F) → Poll X → Type 𝓁
+Polled {F} {X} one old new result =
+    ((start : F) → one start old Pending → one start new result)
+    × ((output : X) → result ≡ Ready output → (start : F) × one start new result)
+
+-- It gave this output in the end.
+abbrev pub Gave {𝓁} : {F X : Type 0} → Reaches {𝓁} F X → F → X → Type 𝓁
+Gave {F} one old output = (new : F) × Polled one old new (Ready output)
+
+-- What can become of a slot. An output stays as it is.
+abbrev pub Goes {𝓁} : {F X : Type 0} → Reaches {𝓁} F X → (old new : Slot F X) → Type 𝓁
+Goes one (Running old _) (Running new _) = Polled one old new Pending
+Goes one (Running old _) (Done output) = Gave one old output
+Goes one (Done before) (Done output) = Lift {0, 𝓁} (output ≡ before)
+Goes one Taken Taken = Lift {0, 𝓁} ⊤
+Goes one _ _ = Lift {0, 𝓁} ⊥
+
+-- Two lists are equally long, and this holds of each pair.
+abbrev pub Each {𝓁} : {A B : Type 0} → (A → B → Type 𝓁) → List A → List B → Type 𝓁
+Each both [] [] = Lift {0, 𝓁} ⊤
+Each both (x ∷ xs) (y ∷ ys) = both x y × Each both xs ys
+Each both _ _ = Lift {0, 𝓁} ⊥
+
+-- ---- Starting
+
+-- Each future waits in a slot of its own, in their order.
+abbrev pub Starts : {F X : Type 0} → List F → List (Slot F X) → Type 0
+Starts = Each (λ future slot. (waker : _) × (slot ≡ Running future waker))
+
+-- `join_all` took the iterator's items until it ended.
+abbrev pub StartsAll {𝓁} : {I J F X : Type 0} → (I → J → Type 0) → (J → Option F → J → Type 𝓁)
+    → I → List (Slot F X) → Type 𝓁
+StartsAll {I} {J} {F} made next futures slots =
+    (items : List F) × (start : J) × Lift {0, 𝓁} (made futures start) × Drains next start items × Lift {0, 𝓁} (Starts items slots)
+
+-- `join_all`: the outputs are in the futures' order, and each is one that its own future gave.
+abbrev pub AllGo {𝓁} : {F X : Type 0} → Reaches {𝓁} F X → (start now : List (Slot F X)) → Poll (List X) → Type 𝓁
+AllGo one start now Pending = Each (Goes one) start now
+AllGo one start now (Ready outputs) = Each (λ slot output. Goes one slot (Done output)) start outputs
+
+-- So each output of a `join_all` is one that its own future gave.
+pub outputs_are_given {𝓁} : {F X : Type 0} (one : Reaches {𝓁} F X) (futures : List F) (slots now : List (Slot F X))
+    (outputs : List X)
+    → Starts futures slots
+    → AllGo one slots now (Ready outputs)
+    → Each (Gave one) futures outputs
+outputs_are_given one [] [] now [] _ _ = record { lower = tt }
+outputs_are_given one (future ∷ futures) (slot ∷ slots) now (output ∷ outputs) ((_, is), starts) (first, rest) =
+    (subst (λ slot. Goes one slot (Done output)) is first, outputs_are_given one futures slots now outputs starts rest)
+outputs_are_given one [] (_ ∷ _) now _ starts _ = absurd starts.lower
+outputs_are_given one (_ ∷ _) [] now _ starts _ = absurd starts.lower
+outputs_are_given one [] [] now (_ ∷ _) _ goes = absurd goes.lower
+outputs_are_given one (_ ∷ _) (_ ∷ _) now [] _ goes = absurd goes.lower
+
+-- `Joins` and `Selects` are changed from kit/specs/Pairs.antt of https://github.com/by77er/rattle-async, commit
+-- 9760a3cc0c57, Apache License 2.0 (LICENSE-APACHE). NOTICE says how.
+-- `join`: each output is one that its own future gave.
+abbrev pub Joins {𝓁} : {A B X Y : Type 0} → Reaches {𝓁} A X → Reaches {𝓁} B Y
+    → (first first' : Slot A X) → (second second' : Slot B Y) → Poll (X × Y) → Type 𝓁
+Joins one other first first' second second' Pending = Goes one first first' × Goes other second second'
+Joins one other first first' second second' (Ready (x, y)) = Goes one first (Done x) × Goes other second (Done y)
+
+-- `select`: the output is one that the future it names gave. The other one comes along, and is still pending.
+abbrev pub Selects {𝓁} : {A B X Y : Type 0} → Reaches {𝓁} A X → Reaches {𝓁} B Y
+    → (start now : Option (A × B)) → Poll (Either (X × B) (Y × A)) → Type 𝓁
+Selects one other (Some (a, b)) _ (Ready (Left (x, b'))) = Gave one a x × Polled other b b' Pending
+Selects one other (Some (a, b)) _ (Ready (Right (y, a'))) = Gave other b y × Polled one a a' Pending
+Selects one other (Some (a, b)) (Some (a', b')) Pending = Polled one a a' Pending × Polled other b b' Pending
+Selects one other _ _ _ = Lift {0, 𝓁} ⊥
+
+-- ---- Steps that follow one another
+
+abbrev pub Many {𝓁} : {A : Type 0} → (A → A → Type 𝓁) → ℕ → A → A → Type 𝓁
+Many step zero start now = Lift {0, 𝓁} (start ≡ now)
+Many {A} step (suc count) start now = (middle : A) × Many step count start middle × step middle now
+
+-- ---- Streams
+
+-- How a stream says what a poll does, as the `gives` of `Stream`.
+abbrev pub Gives {𝓁} : Type 0 → Type 0 → Type (𝓁 + 1)
+Gives S X = S → S → Poll (Option X) → Type 𝓁
+
+-- A poll of a stream through a `&mut`, which goes on lending the same one.
+abbrev pub Through {𝓁} : {S X : Type 0} → Gives {𝓁} S X → (old new : S) → (end end' : S) → Poll (Option X) → Type 𝓁
+Through one old new end end' result = one old new result × Lift {0, 𝓁} (end' ≡ end)
+
+-- `iter`: what the iterator gave, at once.
+abbrev pub Iterates {𝓁} : {I X : Type 0} → (I → Option X → I → Type 𝓁) → (old new : I) → Poll (Option X) → Type 𝓁
+Iterates one old new (Ready item) = one old item new
+Iterates one old new Pending = Lift {0, 𝓁} ⊥
+
+-- `pending`.
+abbrev pub Waits {𝓁} : {X : Type 0} → Poll X → Type 𝓁
+Waits Pending = Lift {0, 𝓁} ⊤
+Waits (Ready _) = Lift {0, 𝓁} ⊥
+
+-- `next`: after any number of pending polls of the stream, the last one gave this.
+abbrev pub Nexts {𝓁} : {S X : Type 0} → Gives {𝓁} S X → (start now : S) → Poll (Option X) → Type 𝓁
+Nexts one start now Pending = (count : ℕ) × Many (λ old new. one old new Pending) count start now
+Nexts {S} one start now (Ready item) =
+    (count : ℕ) × (last : S) × Many (λ old new. one old new Pending) count start last × one last now (Ready item)
+
+-- One poll of `collect`: an item was added, or none came.
+abbrev pub Adds {𝓁} : {S X C : Type 0} → Gives {𝓁} S X → (C → X → C → Type 0) → (old new : S × C) → Type 𝓁
+Adds {X} one add (old, all) (new, all') =
+    (one old new Pending × Lift {0, 𝓁} (all' ≡ all))
+    ⊎ ((item : X) × one old new (Ready (Some item)) × Lift {0, 𝓁} (add all item all'))
+
+-- `collect`: each item was added as it came, and then the stream ended.
+abbrev pub Collects {𝓁} : {S X C : Type 0} → Gives {𝓁} S X → (C → X → C → Type 0) → (start now : S × C) → Poll C → Type 𝓁
+Collects one add start now Pending = (count : ℕ) × Many (Adds one add) count start now
+Collects {S} one add start now (Ready all) =
+    (count : ℕ) × (last : S) × Many (Adds one add) count start (last, all) × one last now.0 (Ready None)
+
+-- `map`: the function was called on the item, if there is one.
+abbrev pub Maps {𝓁} : {S F X Y : Type 0} → Gives {𝓁} S X → (F → X → Y → F → Type 𝓁)
+    → (old new : S) → (f f' : F) → Poll (Option Y) → Type 𝓁
+Maps one call old new f f' Pending = one old new Pending × Lift {0, 𝓁} (f' ≡ f)
+Maps one call old new f f' (Ready None) = one old new (Ready None) × Lift {0, 𝓁} (f' ≡ f)
+Maps {X} one call old new f f' (Ready (Some y)) = (x : X) × one old new (Ready (Some x)) × call f x y f'
+
+-- `chain`: the first, until it ends, and then the second.
+abbrev pub Chains {𝓁} : {A B X : Type 0} → Gives {𝓁} A X → Gives {𝓁} B X
+    → (first first' : Option A) → (second second' : B) → Poll (Option X) → Type 𝓁
+Chains one other (Some a) (Some a') second second' result =
+    one a a' result × Lift {0, 𝓁} ((result ≢ Ready None) × (second' ≡ second))
+Chains {A} one other (Some a) None second second' result = ((a' : A) × one a a' (Ready None)) × other second second' result
+Chains one other None None second second' result = other second second' result
+Chains one other None (Some _) second second' result = Lift {0, 𝓁} ⊥
+
+-- `once`: the future's output, and then the end.
+abbrev pub Onces {𝓁} : {F X : Type 0} → Reaches {𝓁} F X → (old new : Option F) → Poll (Option X) → Type 𝓁
+Onces one (Some old) (Some new) Pending = Polled one old new Pending
+Onces one (Some old) None (Ready (Some output)) = Gave one old output
+Onces one None None (Ready None) = Lift {0, 𝓁} ⊤
+Onces one _ _ _ = Lift {0, 𝓁} ⊥
+
+-- `unfold`: which future runs, and the function after it made that. It is called on the state, if there is one.
+abbrev pub Runs {𝓁} : {T F Fut : Type 0} → (F → T → Fut → F → Type 𝓁)
+    → Option T → Option Fut → (f : F) → Fut → (f' : F) → Type 𝓁
+Runs call (Some state) _ f future f' = call f state future f'
+Runs call None running f future f' = Lift {0, 𝓁} ((running ≡ Some future) × (f' ≡ f))
+
+-- It gives the item that the future gave, and keeps the next state.
+abbrev pub Unfolds {𝓁} : {T F Fut X : Type 0} → (F → T → Fut → F → Type 𝓁) → Reaches {𝓁} Fut (Option (X × T))
+    → (state state' : Option T) → (running running' : Option Fut) → (f f' : F) → Poll (Option X) → Type 𝓁
+Unfolds {Fut} call one state state' running running' f f' Pending =
+    (future : Fut) × Runs call state running f future f'
+    × ((now : Fut) × Polled one future now Pending × Lift {0, 𝓁} ((state' ≡ None) × (running' ≡ Some now)))
+Unfolds {Fut} call one state state' running running' f f' (Ready None) =
+    (future : Fut) × Runs call state running f future f' × Gave one future None
+    × Lift {0, 𝓁} ((state' ≡ None) × (running' ≡ None))
+Unfolds {T} {Fut} call one state state' running running' f f' (Ready (Some x)) =
+    (future : Fut) × Runs call state running f future f'
+    × ((next : T) × Gave one future (Some (x, next)) × Lift {0, 𝓁} ((state' ≡ Some next) × (running' ≡ None)))
+
+-- One poll of the stream of futures under `buffered`. A future goes to the end of the list, and the stream goes at its end.
+abbrev pub Draws {𝓁} : {S F : Type 0} → Gives {𝓁} S F → (old new : Option S × List F) → Type 𝓁
+Draws {S} {F} one (Some old, futures) (Some new, futures') =
+    (one old new Pending × Lift {0, 𝓁} (futures' ≡ futures))
+    ⊎ ((future : F) × one old new (Ready (Some future)) × Lift {0, 𝓁} (futures' ≡ futures ++ [ future ]))
+Draws {S} one (Some old, futures) (None, futures') =
+    ((new : S) × one old new (Ready None)) × Lift {0, 𝓁} (futures' ≡ futures)
+Draws one (None, _) _ = Lift {0, 𝓁} ⊥
+
+-- What a poll of `buffered` gives: the output of the first future, once it has one, which then leaves. It ends when the
+-- stream has ended and no future is left.
+abbrev pub Yields : {S F X : Type 0} → (all now : List (Slot F X)) → (stream : Option S) → Poll (Option X) → Type 0
+Yields all now stream Pending = now ≡ all
+Yields all now stream (Ready None) = (all ≡ []) × (now ≡ []) × (stream ≡ None)
+Yields all now stream (Ready (Some output)) = all ≡ Done output ∷ now
+
+-- The futures that the stream gave join those that were there, in its order. Each of them may have gone on.
+abbrev pub Drawn {𝓁} : {S F X : Type 0} → Gives {𝓁} S F → Reaches {𝓁} F X
+    → (stream stream' : Option S) → (slots slots' : List (Slot F X)) → Type 𝓁
+Drawn {F} gives one stream stream' slots slots' =
+    (count : ℕ) × (futures : List F)
+    × Many (Draws gives) count (stream, []) (stream', futures)
+    × Each (Goes one) (slots ++ map (λ future. Running future None) futures) slots'
+
+-- `buffered`: futures were drawn and polled, and then an output was given or not. If there weren't more than the limit,
+-- there never were.
+abbrev pub Buffers {𝓁} : {S F X : Type 0} → Gives {𝓁} S F → Reaches {𝓁} F X → (limit limit' : ℕ)
+    → (stream stream' : Option S) → (slots slots' : List (Slot F X)) → Poll (Option X) → Type 𝓁
+Buffers {F} {X} gives one limit limit' stream stream' slots slots' result =
+    (all : List (Slot F X)) × Drawn gives one stream stream' slots all
+    × Lift {0, 𝓁} (Yields all slots' stream' result × (limit' ≡ limit) × (length slots ≤ limit → length all ≤ limit))

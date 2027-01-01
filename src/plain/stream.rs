@@ -1,11 +1,13 @@
 //! Streams: iterators whose next item may have to be waited for.
+//! This is `../stream.rt` without its contracts, for cargo. `oracle/tests/twin.rs` compares the two.
 
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use crate::future::Slot;
+use crate::add::add;
+use crate::both::Slot;
 use crate::ready::{FEW, Ready};
 
 /// Gives items one after the other.
@@ -157,7 +159,7 @@ where
     limit: usize,
     /// The key of the first slot. The others follow without a gap.
     first: u64,
-    slots: VecDeque<Slot<S::Item>>,
+    slots: VecDeque<Slot<S::Item, <S::Item as Future>::Output>>,
     /// Which were woken, if there can be more than a few.
     ready: Option<Ready>,
 }
@@ -183,8 +185,10 @@ where
                 }
             }
             None => {
-                for slot in this.slots.iter_mut() {
-                    slot.poll(cx);
+                let mut index = 0;
+                while index < this.slots.len() {
+                    this.slots[index].poll(cx);
+                    index += 1;
                 }
             }
         }
@@ -208,9 +212,17 @@ where
                 Poll::Pending => break,
             }
         }
-        if this.slots.front().is_some_and(|slot: &Slot<S::Item>| slot.is_done()) {
+        let is_done = match this.slots.front() {
+            Some(slot) => slot.is_done(),
+            None => false,
+        };
+        if is_done {
             this.first += 1;
-            return Poll::Ready(this.slots.pop_front().and_then(|mut slot: Slot<S::Item>| slot.take()));
+            let output = match this.slots.pop_front() {
+                Some(mut slot) => slot.take(),
+                None => None,
+            };
+            return Poll::Ready(output);
         }
         if this.slots.is_empty() && this.stream.is_none() {
             return Poll::Ready(None);
@@ -234,7 +246,7 @@ impl<S: Stream, C: Default + Extend<S::Item>> Future for Collect<S, C> {
         let this = self.get_mut();
         loop {
             match this.stream.as_mut().poll_next(cx) {
-                Poll::Ready(Some(item)) => this.all.extend(Some(item)),
+                Poll::Ready(Some(item)) => add(&mut this.all, item),
                 Poll::Ready(None) => return Poll::Ready(std::mem::take(&mut this.all)),
                 Poll::Pending => return Poll::Pending,
             }
