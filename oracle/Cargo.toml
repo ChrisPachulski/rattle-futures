@@ -1,0 +1,12 @@
+# Compares rattle_futures with futures-util. Needs crates.io; not part of the library.
+[package]
+name = "oracle_futures"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
+rattle_futures = { path = ".." }

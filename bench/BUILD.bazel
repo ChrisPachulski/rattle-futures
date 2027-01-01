@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "bench_futures",
+    o3 = True,
+    proved = False,
+    deps = [
+        "//:rattle_futures",
+        "@rattle//library/std",
+    ],
+)
